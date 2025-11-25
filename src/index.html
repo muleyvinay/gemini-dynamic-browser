@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>Gemini Dynamic Browser</title>
+
+    <!-- Simple styling -->
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+                sans-serif;
+        }
+
+        body {
+            margin: 0;
+            background: #050816;
+            color: #f3f4f6;
+        }
+
+        .app {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            height: 100vh;
+        }
+
+        .sidebar {
+            border-right: 1px solid rgba(148, 163, 184, 0.4);
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: radial-gradient(circle at top, #111827 0, #020617 55%);
+        }
+
+        .sidebar h1 {
+            font-size: 1.1rem;
+            margin: 0;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #a5b4fc;
+        }
+
+        .sidebar small {
+            color: #9ca3af;
+        }
+
+        textarea {
+            width: 100%;
+            resize: none;
+            min-height: 180px;
+            border-radius: 10px;
+            border: 1px solid #4b5563;
+            background: #020617;
+            color: #e5e7eb;
+            padding: 10px;
+            font-size: 0.9rem;
+        }
+
+        button {
+            border: none;
+            border-radius: 999px;
+            padding: 10px 18px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            background: linear-gradient(135deg, #6366f1, #a855f7);
+            color: white;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: default;
+        }
+
+        .main {
+            padding: 16px 20px;
+            overflow-y: auto;
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.4);
+            font-size: 0.75rem;
+            color: #e5e7eb;
+            margin-bottom: 8px;
+        }
+
+        .pill span.dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background: #22c55e;
+        }
+
+        .section {
+            background: rgba(15, 23, 42, 0.9);
+            border-radius: 16px;
+            padding: 16px;
+            border: 1px solid rgba(148, 163, 184, 0.4);
+            margin-bottom: 14px;
+        }
+
+        .section h2 {
+            margin-top: 0;
+            font-size: 1rem;
+            margin-bottom: 8px;
+        }
+
+        .section small.label {
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            font-size: 0.65rem;
+            color: #9ca3af;
+        }
+
+        ul {
+            padding-left: 18px;
+            margin: 8px 0;
+        }
+
+        .two-column {
+            display: grid;
+            grid-template-columns: 1.1fr 0.9fr;
+            gap: 10px;
+        }
+
+        .chip {
+            display: inline-flex;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid rgba(148, 163, 184, 0.4);
+            font-size: 0.75rem;
+            margin: 2px;
+        }
+
+        .empty-state {
+            height: 100%;
+            border-radius: 16px;
+            border: 1px dashed rgba(148, 163, 184, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            color: #9ca3af;
+            padding: 40px;
+            background: radial-gradient(circle at top, #0b1120 0, #020617 55%);
+        }
+
+        .badge-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+        .badge {
+            font-size: 0.7rem;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.12);
+            color: #a5f3fc;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+
+        .loading-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 999px;
+            background: #fbbf24;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+                opacity: 0.6;
+            }
+
+            50% {
+                transform: scale(1.5);
+                opacity: 1;
+            }
+
+            100% {
+                transform: scale(1);
+                opacity: 0.6;
+            }
+        }
+    </style>
+
+    <!-- React & Babel via CDN for quick prototyping -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+
+<body>
+    <div id="root"></div>
+
+    <!-- Our React app -->
+    <script type="text/babel">
+        const { useState } = React;
+
+        // ---- Layout renderer (this is the “dynamic view” engine) ----
+        function LayoutRenderer({ layout }) {
+            if (!layout) {
+                return (
+                    <div className="empty-state">
+                        <div>
+                            <div className="pill">
+                                <span className="dot"></span>
+                                Gemini layout engine idle
+                            </div>
+                            <h2>Paste content on the left to generate a dynamic view</h2>
+                            <p>
+                                This browser doesn't show static web pages.
+                                <br />
+                                It asks Gemini for a structured layout and renders an
+                                interactive view.
+                            </p>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div>
+                    {layout.sections.map((section, idx) => (
+                        <Section key={idx} section={section} />
+                    ))}
+                </div>
+            );
+        }
+
+        function Section({ section }) {
+            const { type, title, content, items, tags, meta, columns } = section;
+
+            if (type === "two_column") {
+                return (
+                    <div className="section">
+                        <small className="label">Structured view</small>
+                        <h2>{title}</h2>
+                        <div className="two-column">
+                            <div>
+                                {columns[0].map((child, i) => (
+                                    <Section key={i} section={child} />
+                                ))}
+                            </div>
+                            <div>
+                                {columns[1].map((child, i) => (
+                                    <Section key={i} section={child} />
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="section">
+                    {meta && meta.label && (
+                        <small className="label">{meta.label}</small>
+                    )}
+                    {title && <h2>{title}</h2>}
+                    {content && <p>{content}</p>}
+
+                    {items && items.length > 0 && (
+                        <ul>
+                            {items.map((it, i) => (
+                                <li key={i}>{it}</li>
+                            ))}
+                        </ul>
+                    )}
+
+                    {tags && tags.length > 0 && (
+                        <div className="badge-row">
+                            {tags.map((tag, i) => (
+                                <span key={i} className="badge">
+                                    {tag}
+                                </span>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        // ---- Fake Gemini layout (for now) ----
+        function buildFakeLayoutFromText(text) {
+            // In v0 we just build a pseudo-layout.
+            // In v1 this will be replaced with a REAL Gemini JSON response.
+            const firstSentence =
+                text.split(/[.!?]/).map((s) => s.trim())[0] || "No content";
+            return {
+                layout: "two_column",
+                sections: [
+                    {
+                        type: "summary",
+                        title: "High-level summary",
+                        content: firstSentence,
+                        tags: ["Auto-generated", "Gemini (simulated)"],
+                        meta: { label: "Overview" }
+                    },
+                    {
+                        type: "two_column",
+                        title: "Decomposed view",
+                        columns: [
+                            [
+                                {
+                                    type: "bullets",
+                                    title: "Key ideas",
+                                    items: extractKeyPoints(text),
+                                    meta: { label: "Left panel" }
+                                }
+                            ],
+                            [
+                                {
+                                    type: "notes",
+                                    title: "Suggested next actions",
+                                    content:
+                                        "Ask Gemini to simplify this, create slides, or extract tasks.",
+                                    tags: ["Summarize", "Slides", "Tasks"],
+                                    meta: { label: "Right panel" }
+                                }
+                            ]
+                        ]
+                    }
+                ]
+            };
+        }
+
+        function extractKeyPoints(text) {
+            const lines = text
+                .split("\n")
+                .map((l) => l.trim())
+                .filter(Boolean);
+
+            if (lines.length === 0) {
+                return [
+                    "No obvious bullet points found.",
+                    "Try pasting longer or more structured content."
+                ];
+            }
+
+            return lines.slice(0, 5);
+        }
+
+        // Import our Gemini helper
+        const { callGeminiLayoutAPI, validateApiKey } = require('./gemini.js');
+
+        // ---- Main App ----
+        function App() {
+            const [input, setInput] = useState("");
+            const [apiKey, setApiKey] = useState(localStorage.getItem("gemini_api_key") || "");
+            const [showKeyInput, setShowKeyInput] = useState(!localStorage.getItem("gemini_api_key"));
+            const [layout, setLayout] = useState(null);
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState("");
+            const [validating, setValidating] = useState(false);
+            const [keyValid, setKeyValid] = useState(null); // null = not checked, true = valid, false = invalid
+
+            const handleSaveKey = (key) => {
+                setApiKey(key);
+                localStorage.setItem("gemini_api_key", key);
+                setKeyValid(null); // Reset validation when key changes
+            };
+
+            const handleValidateKey = async () => {
+                if (!apiKey) {
+                    setError("Please enter an API key first");
+                    return;
+                }
+                setValidating(true);
+                setError("");
+                try {
+                    const isValid = await validateApiKey(apiKey);
+                    setKeyValid(isValid);
+                    if (!isValid) {
+                        setError("API Key is invalid. Please check and try again.");
+                    }
+                } catch (err) {
+                    console.error("Validation error:", err);
+                    setKeyValid(false);
+                    setError(`Validation failed: ${err.message}`);
+                } finally {
+                    setValidating(false);
+                }
+            };
+
+            const handleGenerate = async () => {
+                if (!input.trim()) return;
+                if (!apiKey) {
+                    setError("Please enter a valid Gemini API Key first.");
+                    setShowKeyInput(true);
+                    return;
+                }
+
+                setLoading(true);
+                setError("");
+
+                try {
+                    // Real Gemini API call
+                    const result = await callGeminiLayoutAPI(input, apiKey);
+                    setLayout(result);
+                } catch (err) {
+                    console.error("Gemini Error:", err);
+                    setError(`Failed: ${err.message || "Unknown error"}`);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="app">
+                    <div className="sidebar">
+                        <div>
+                            <h1>Gemini Dynamic Browser</h1>
+                            <small>
+                                A focused interface where Gemini decides the view,
+                                not the website.
+                            </small>
+                        </div>
+
+                        {/* API Key Management */}
+                        <div style={{ background: 'rgba(30, 41, 59, 0.5)', padding: '10px', borderRadius: '8px', border: '1px solid rgba(148, 163, 184, 0.2)' }}>
+                            <div
+                                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
+                                onClick={() => setShowKeyInput(!showKeyInput)}
+                            >
+                                <small style={{ color: '#94a3b8', fontWeight: 'bold' }}>
+                                    {keyValid === true ? 'API Key Valid ✅' : keyValid === false ? 'API Key Invalid ❌' : apiKey ? 'API Key Configured ⚠️' : 'Configure API Key ⚠️'}
+                                </small>
+                                <small>{showKeyInput ? '▲' : '▼'}</small>
+                            </div>
+
+                            {showKeyInput && (
+                                <div style={{ marginTop: '8px' }}>
+                                    <input
+                                        type="password"
+                                        placeholder="Paste Gemini API Key"
+                                        value={apiKey}
+                                        onChange={(e) => handleSaveKey(e.target.value)}
+                                        style={{
+                                            width: '100%',
+                                            background: '#0f172a',
+                                            border: '1px solid #334155',
+                                            color: 'white',
+                                            padding: '6px 8px',
+                                            borderRadius: '4px',
+                                            fontSize: '0.8rem',
+                                            marginBottom: '6px'
+                                        }}
+                                    />
+                                    <button
+                                        onClick={handleValidateKey}
+                                        disabled={validating || !apiKey}
+                                        style={{
+                                            width: '100%',
+                                            padding: '6px 12px',
+                                            fontSize: '0.75rem',
+                                            background: keyValid === true ? 'linear-gradient(135deg, #10b981, #059669)' : 'linear-gradient(135deg, #6366f1, #a855f7)',
+                                            marginBottom: '4px'
+                                        }}
+                                    >
+                                        {validating ? '⏳ Validating...' : keyValid === true ? '✅ Valid' : keyValid === false ? '❌ Invalid - Retry' : '🔍 Validate Key'}
+                                    </button>
+                                    <small style={{ display: 'block', marginTop: '4px', color: '#64748b', fontSize: '0.65rem' }}>
+                                        Key is saved locally. Get one at aistudio.google.com
+                                    </small>
+                                </div>
+                            )}
+                        </div>
+
+                        <div>
+                            <label style={{ fontSize: "0.8rem", color: "#9ca3af" }}>
+                                Paste any content (article, notes, transcript):
+                            </label>
+                            <textarea
+                                placeholder="Paste your raw text here..."
+                                value={input}
+                                onChange={(e) => setInput(e.target.value)}
+                            />
+                        </div>
+
+                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                            <button onClick={handleGenerate} disabled={loading || !input}>
+                                {loading ? (
+                                    <>
+                                        <span className="loading-dot"></span>
+                                        Generating layout...
+                                    </>
+                                ) : (
+                                    <>
+                                        <span>⚙️</span>
+                                        Generate dynamic view
+                                    </>
+                                )}
+                            </button>
+                        </div>
+
+                        {error && (
+                            <div style={{ color: "#fca5a5", fontSize: "0.8rem" }}>
+                                {error}
+                            </div>
+                        )}
+
+                        <div style={{ marginTop: "auto", fontSize: "0.7rem", color: "#6b7280" }}>
+                            Roadmap:
+                            <br />• <span style={{ textDecoration: 'line-through' }}>Replace fake layout with Gemini API</span> ✅
+                            <br />• Add modes: summary, dashboard, study, slides
+                            <br />• Multiple tabs & history
+                        </div>
+                    </div>
+
+                    <div className="main">
+                        <LayoutRenderer layout={layout} />
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+    </script>
+</body>
+
+</html>
